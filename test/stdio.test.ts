@@ -73,6 +73,15 @@ describe('MCP over stdio', () => {
     expect(text(result)).toMatch(/SQLSTATE 22012/);
   });
 
+  it('caps an oversized limit in the service and logs it, instead of failing validation', async () => {
+    const result = await client.callTool({ name: 'query', arguments: { sql: 'SELECT id FROM payments', limit: 100_000 } });
+    expect(result.isError).toBeFalsy();
+    const body = JSON.parse(text(result)) as { rowCount: number; truncated: boolean };
+    expect(body).toMatchObject({ rowCount: 200, truncated: true });
+    const last = (await readFile(auditPath, 'utf8')).trim().split('\n').at(-1) ?? '{}';
+    expect(JSON.parse(last)).toMatchObject({ tool: 'query', decision: 'allowed', rowCount: 200 });
+  });
+
   it('writes the audit log from the server process', async () => {
     await client.callTool({ name: 'list_tables', arguments: {} });
     const lines = (await readFile(auditPath, 'utf8')).trim().split('\n');

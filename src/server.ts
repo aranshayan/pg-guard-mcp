@@ -88,14 +88,15 @@ export function createServer(db: GuardedDatabase): McpServer {
         `(default ${cfg.limits.defaultRows}). Times out after ${cfg.limits.statementTimeoutMs} ms. ` +
         'Writes, multiple statements, locking clauses and server-side functions such as pg_sleep are refused.',
       inputSchema: {
-        sql: z.string().min(1).max(cfg.limits.maxSqlLength).describe('A single SELECT or WITH ... SELECT statement.'),
+        // No .max() here: an oversized query or limit must reach the service
+        // so that it is capped or refused there and written to the audit log.
+        sql: z.string().min(1).describe('A single SELECT or WITH ... SELECT statement.'),
         limit: z
           .number()
           .int()
           .min(1)
-          .max(cfg.limits.maxRows)
           .optional()
-          .describe(`Maximum rows to return (default ${cfg.limits.defaultRows}).`),
+          .describe(`Maximum rows to return (default ${cfg.limits.defaultRows}, capped at ${cfg.limits.maxRows}).`),
       },
       annotations: readOnly,
     },
@@ -110,7 +111,7 @@ export function createServer(db: GuardedDatabase): McpServer {
         'Returns the PostgreSQL query plan (EXPLAIN, FORMAT JSON) for one SELECT without running it. ' +
         'ANALYZE is not available.',
       inputSchema: {
-        sql: z.string().min(1).max(cfg.limits.maxSqlLength).describe('A single SELECT or WITH ... SELECT statement.'),
+        sql: z.string().min(1).describe('A single SELECT or WITH ... SELECT statement.'),
       },
       annotations: readOnly,
     },
