@@ -148,6 +148,14 @@ class Walker {
       }
       const [, res] = rt;
       const col = unwrap(res.val);
+      if (this.masking && !ctx.topLevel && typeof res.name === 'string' && this.isMasked(res.name)) {
+        // A made-up column named like a masked one, e.g. `SELECT 'x' AS email`
+        // in a subquery, could be matched against the real column by name.
+        const source = col?.[0] === 'ColumnRef' ? stringNode(asArray(col[1].fields).at(-1)) : null;
+        if (source?.toLowerCase() !== res.name.toLowerCase()) {
+          reject(`Inside a subquery or CTE, only the masked column itself may be named "${res.name}".`);
+        }
+      }
       if (ctx.outputTraceable && col?.[0] === 'ColumnRef') {
         this.columnRef(col[1], 'output');
         if (this.masking && !ctx.topLevel && typeof res.name === 'string') {
@@ -178,7 +186,11 @@ class Walker {
     }
   }
 
-  /** ORDER BY 1 / GROUP BY 1 / DISTINCT over a masked output would leak its ordering or cardinality. */
+  /**
+   * ORDER BY / GROUP BY / DISTINCT over a masked output column, whether by
+   * position (`ORDER BY 1`) or by output alias (`email AS e ... ORDER BY e`),
+   * would leak its ordering or how many rows share a value.
+   */
   private checkPositionalRefs(body: Obj, targets: Json[]): void {
     const targetIsSensitive = (t: Json | undefined): boolean => {
       const rt = unwrap(t);
@@ -210,6 +222,28 @@ class Walker {
         reject('GROUP BY position refers to a masked column or `*`.');
       }
     }
+    const sensitiveAliases = new Set(
+      targets
+        .filter((t) => targetIsSensitive(t))
+        .map((t) => unwrap(t)?.[1].name)
+        .filter((n): n is string => typeof n === 'string')
+        .map((n) => n.toLowerCase()),
+    );
+    if (sensitiveAliases.size > 0) {
+      const usesAlias = (v: Json | undefined): boolean => {
+        if (v === null || v === undefined || typeof v !== 'object') return false;
+        if (Array.isArray(v)) return v.some(usesAlias);
+        const ref = unwrap(v);
+        if (ref?.[0] === 'ColumnRef') {
+          const fields = asArray(ref[1].fields);
+          const name = fields.length === 1 ? stringNode(fields[0]) : null;
+          return name !== null && sensitiveAliases.has(name.toLowerCase());
+        }
+        return Object.values(v).some(usesAlias);
+      };
+      if (usesAlias(body.sortClause)) reject('ORDER BY refers to a masked column through its alias.');
+      if (usesAlias(body.groupClause)) reject('GROUP BY refers to a masked column through its alias.');
+    }
     if (body.distinctClause !== undefined && targets.some((t) => targetIsSensitive(t))) {
       reject('DISTINCT over a masked column or `*` is not allowed while column masking is enabled.');
     }
@@ -230,6 +264,11 @@ class Walker {
     }
     if (n?.[0] === 'JoinExpr') {
       const [, body] = n;
+      if (this.masking && body.isNatural === true) {
+        // NATURAL JOIN matches columns by name without naming them, so it can
+        // compare a masked column against a value the query supplies.
+        reject('NATURAL JOIN is not allowed while column masking is enabled.');
+      }
       this.fromItem(body.larg ?? null, scope);
       this.fromItem(body.rarg ?? null, scope);
       for (const [key, value] of Object.entries(body)) {

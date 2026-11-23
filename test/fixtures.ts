@@ -35,7 +35,6 @@ CREATE TABLE internal.api_keys (
   secret text NOT NULL
 );
 
--- Unqualified "api_keys" in app must not be confused with internal.api_keys.
 CREATE VIEW app.customer_overview AS
   SELECT c.id, c.full_name, c.email, count(a.id) AS accounts
     FROM app.customers c LEFT JOIN app.accounts a ON a.customer_id = c.id

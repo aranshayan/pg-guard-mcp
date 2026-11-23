@@ -188,6 +188,22 @@ describe('column masking', () => {
     await expect(h.db.query("SELECT count(*) FROM customers WHERE email LIKE 'a%'")).rejects.toThrow(/masked/);
   });
 
+  it('refuses an exact-match probe through NATURAL JOIN', async () => {
+    // Without the NATURAL JOIN rule this returns Ada's id, confirming her email.
+    await expect(
+      h.db.query("SELECT id FROM customers NATURAL JOIN (SELECT 'ada@example.com'::text AS email) p"),
+    ).rejects.toThrow(/NATURAL JOIN/);
+    const unmasked = await makeHarness({ masking: { columns: [] } });
+    try {
+      const r = await unmasked.db.query(
+        "SELECT id FROM customers NATURAL JOIN (SELECT 'ada@example.com'::text AS email) p",
+      );
+      expect(r.rows).toEqual([{ id: 1 }]);
+    } finally {
+      await unmasked.close();
+    }
+  });
+
   it('flags masked columns in describe_table and hides their defaults', async () => {
     const d = await h.db.describeTable('customers');
     expect(d.schema).toBe('app');

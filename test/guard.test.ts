@@ -159,6 +159,25 @@ describe('masked columns', () => {
     expect(await reason('SELECT DISTINCT email FROM customers')).toMatch(/DISTINCT/);
   });
 
+  it('rejects matching a masked column by name without naming it', async () => {
+    expect(
+      await reason("SELECT id FROM customers NATURAL JOIN (SELECT 'ada@example.com'::text AS email) p"),
+    ).toMatch(/NATURAL JOIN/);
+    expect(await reason('SELECT id FROM customers NATURAL JOIN accounts')).toMatch(/NATURAL JOIN/);
+    expect(await reason("WITH p AS (SELECT 'ada@example.com' AS email) SELECT * FROM p")).toMatch(
+      /only the masked column itself/,
+    );
+    expect(await reason("SELECT * FROM (SELECT 'x' AS Email) s")).toMatch(/only the masked column itself/);
+  });
+
+  it('rejects ordering or grouping by the alias of a masked column', async () => {
+    expect(await reason('SELECT id, email AS e FROM customers ORDER BY e LIMIT 1')).toMatch(/ORDER BY/);
+    expect(await reason('SELECT email AS e, count(*) FROM customers GROUP BY e')).toMatch(/GROUP BY/);
+    expect(await reason('SELECT iban AS x, count(*) FROM accounts GROUP BY GROUPING SETS ((x), ())')).toMatch(
+      /GROUP BY/,
+    );
+  });
+
   it('allows masked columns as plain output, where the executor redacts them', async () => {
     await allowed('SELECT * FROM customers');
     await allowed('SELECT id, email, phone FROM customers WHERE country = \'GB\' ORDER BY id');
@@ -169,12 +188,16 @@ describe('masked columns', () => {
     await allowed('TABLE customers');
     await allowed('SELECT count(*) FROM customers');
     await allowed('SELECT id, email, 2 FROM customers ORDER BY 1, 3');
+    await allowed('SELECT id AS e, email FROM customers ORDER BY e');
+    await allowed("SELECT 'x' AS email");
+    await allowed('SELECT * FROM (SELECT id, email AS email FROM customers) s');
   });
 
   it('allows things that only look risky when masking is off', async () => {
     await allowed('SELECT row_to_json(c) FROM customers c', noMasking);
     await allowed('SELECT lower(email) FROM customers ORDER BY email', noMasking);
     await allowed('SELECT * FROM customers UNION SELECT * FROM customers', noMasking);
+    await allowed('SELECT * FROM customers NATURAL JOIN accounts', noMasking);
   });
 });
 
