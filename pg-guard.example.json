@@ -1,0 +1,25 @@
+{
+  "tables": {
+    "allow": ["public.*"],
+    "deny": ["public.schema_migrations", "public.sessions"]
+  },
+  "masking": {
+    "columns": ["email", "phone", "iban", "national_id", "date_of_birth"],
+    "replacement": "[masked]"
+  },
+  "functions": {
+    "deny": [],
+    "allow": []
+  },
+  "limits": {
+    "statementTimeoutMs": 5000,
+    "defaultRows": 100,
+    "maxRows": 1000,
+    "maxSqlLength": 20000
+  },
+  "searchPath": ["public"],
+  "audit": {
+    "path": "./pg-guard-audit.jsonl",
+    "includeSql": true
+  }
+}
