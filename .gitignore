@@ -1,0 +1,7 @@
+node_modules/
+dist/
+coverage/
+*.jsonl
+.pg-test-data/
+.env
+pg-guard.json
