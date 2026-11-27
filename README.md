@@ -9,6 +9,8 @@ agent ──stdio──▶ pg-guard-mcp ──▶ SQL guard ──▶ READ ONLY 
                          └──▶ audit.jsonl
 ```
 
+> **Need MySQL or SQLite, or opt-in writes?** [mcp-database](https://github.com/aranshayan/mcp-database) covers three engines with the same read-only-by-default approach, without masking or the audit log.
+
 ## Why this exists
 
 Handing an agent a connection string is the fastest way to let it answer questions about your data. It is also how you end up with an `UPDATE` that has no `WHERE` clause, a `pg_sleep(600)` holding a connection, or a customer's IBAN sitting in a chat transcript.
